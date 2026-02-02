@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+
+{% block title %}Documents - RAG Admin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>Document Management</h2>
+    <button class="btn btn-primary" onclick="openDocModal()">
+        <i class="fas fa-cloud-upload-alt"></i> Upload Document
+    </button>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body py-2">
+        <form method="GET" action="/documents" class="row g-2 align-items-center">
+            <div class="col-auto">
+                <label class="small fw-bold text-muted"><i class="fas fa-filter me-1"></i> Filter by Company:</label>
+            </div>
+            <div class="col-auto">
+                <select name="company_filter" class="form-select form-select-sm" style="min-width: 200px;" onchange="this.form.submit()">
+                    <option value="" {% if not current_filter %}selected{% endif %}>All Companies</option>
+                    
+                    {% for company in companies_list %}
+                    <option value="{{ company.id }}" {% if current_filter == company.id %}selected{% endif %}>
+                        {{ company.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% if current_filter %}
+            <div class="col-auto">
+                <a href="/documents" class="btn btn-sm btn-outline-secondary">Clear Filter</a>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Company Name</th>
+                        <th>Display Name</th>
+                        <th>Status</th>
+                        <th>Error Message</th>
+                        <th>Uploaded At</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if documents_list|length == 0 %}
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">
+                            No documents found.
+                        </td>
+                    </tr>
+                    {% endif %}
+                    
+                    {% for doc in documents_list %}
+                    <tr>
+                        <td><span class="badge bg-secondary text-light">{{ doc.company_name }}</span></td>
+                        <td class="fw-bold">{{ doc.display_name }}</td>
+                        <td>
+                            {% if doc.status == 'COMPLETED' %}
+                                <span class="badge bg-success">Completed</span>
+                            {% elif doc.status == 'FAILED' %}
+                                <span class="badge bg-danger">Failed</span>
+                            {% elif doc.status == 'PENDING' %}
+                                <span class="badge bg-warning text-dark">Processing</span>
+                            {% else %}
+                                <span class="badge bg-secondary">{{ doc.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-danger">{{ doc.error_message or "-" }}</td>
+                        <td class="small text-muted">{{ doc.created_at.split('T')[0] }}</td>
+                        <td>
+                            <a href="#" onclick="viewDocument(event, {{ doc.id }})" class="btn btn-sm btn-outline-info me-1" title="View PDF">
+                                <i class="fas fa-eye"></i>
+                            </a>
+                            <button class="btn btn-sm btn-outline-primary me-1" onclick='openDocModal({{ doc|tojson|safe }})' title="Edit">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="deleteDocument({{ doc.id }})" title="Delete">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="docModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">Upload Document</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="docForm">
+                    <input type="hidden" id="docId">
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Company</label>
+                        <select id="companyId" class="form-select" required>
+                            {% for company in companies_list %}
+                            <option value="{{ company.id }}">{{ company.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Display Name <span class="text-danger">*</span></label>
+                        <input type="text" id="displayName" class="form-control" placeholder="e.g. HR Policy 2024" required>
+                    </div>
+
+                    <div id="currentFileSection" class="mb-3 p-3 border rounded bg-light" style="display: none;">
+                        <label class="form-label small text-muted mb-2">Current File:</label>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div class="text-truncate me-2" style="max-width: 250px;">
+                                <i class="fas fa-file-pdf text-danger me-1"></i>
+                                <span id="currentFileName" class="fw-bold">filename.pdf</span>
+                            </div>
+                            <a href="#" id="currentFileLink" target="_blank" class="btn btn-sm btn-info text-white">
+                                <i class="fas fa-external-link-alt me-1"></i> View PDF
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">PDF File</label>
+                        <input type="file" id="fileInput" class="form-control" accept=".pdf">
+                        <small class="text-muted" id="fileHelp">Select a file to upload.</small>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary" id="saveBtn">Upload</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const modal = new bootstrap.Modal(document.getElementById('docModal'));
+    let isEdit = false;
+
+    // ✅ Helper to view document with timestamp (Bust Cache)
+    function viewDocument(event, docId) {
+        event.preventDefault();
+        const timestamp = new Date().getTime();
+        window.open(`/api/documents/${docId}/view?t=${timestamp}`, '_blank');
+    }
+
+    function openDocModal(doc = null) {
+        isEdit = !!doc;
+        document.getElementById('modalTitle').innerText = isEdit ? 'Edit Document' : 'Upload Document';
+        document.getElementById('saveBtn').innerText = isEdit ? 'Update' : 'Upload';
+        
+        document.getElementById('docId').value = doc ? doc.id : '';
+        document.getElementById('displayName').value = doc ? doc.display_name : '';
+        document.getElementById('fileInput').required = !isEdit;
+        
+        const companySelect = document.getElementById('companyId');
+        if (doc) {
+            companySelect.value = doc.company_id;
+            
+            // ✅ Configure View Link with Timestamp inside Modal
+            const link = document.getElementById('currentFileLink');
+            const nameSpan = document.getElementById('currentFileName');
+            const timestamp = new Date().getTime();
+            
+            link.href = `/api/documents/${doc.id}/view?t=${timestamp}`;
+            nameSpan.textContent = doc.display_name || "Existing PDF";
+            
+            document.getElementById('currentFileSection').style.display = 'block';
+            document.getElementById('fileHelp').innerText = 'Leave empty to keep the current file.';
+        } else {
+            companySelect.selectedIndex = 0;
+            document.getElementById('currentFileSection').style.display = 'none';
+            document.getElementById('fileHelp').innerText = 'Only PDF files allowed.';
+        }
+
+        modal.show();
+    }
+
+    // Save Logic
+    document.getElementById('saveBtn').addEventListener('click', async () => {
+        const id = document.getElementById('docId').value;
+        const companyId = document.getElementById('companyId').value;
+        const displayName = document.getElementById('displayName').value;
+        const fileInput = document.getElementById('fileInput');
+        const token = localStorage.getItem('access_token');
+
+        if (!displayName.trim()) {
+            showToast("Display Name is required", "error");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('company_id', companyId);
+        formData.append('display_name', displayName);
+        
+        if (fileInput.files[0]) {
+            formData.append('file', fileInput.files[0]);
+        } else if (!isEdit) {
+            showToast("Please select a file", "error");
+            return;
+        }
+
+        const url = isEdit ? `/api/documents/${id}` : '/api/upload';
+        const method = isEdit ? 'PUT' : 'POST';
+
+        try {
+            const response = await fetch(url, {
+                method: method,
+                headers: { 'Authorization': `Bearer ${token}` },
+                body: formData
+            });
+
+            if (response.ok) {
+                modal.hide();
+                showToast(isEdit ? 'Document Updated!' : 'Upload Successful!', "success");
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                const err = await response.json();
+                showToast('Error: ' + (err.detail || "Operation failed"), "error");
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            showToast('Network Error', "error");
+        }
+    });
+
+    // Delete Logic
+    function deleteDocument(id) {
+        confirmAction("Are you sure you want to delete this document?", async () => {
+            const token = localStorage.getItem('access_token');
+            try {
+                const response = await fetch(`/api/documents/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (response.ok) {
+                    showToast('Document deleted successfully', "success");
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    const err = await response.json();
+                    showToast('Error: ' + (err.detail || "Failed to delete"), "error");
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showToast('Network Error', "error");
+            }
+        });
+    }
+</script>
+{% endblock %}

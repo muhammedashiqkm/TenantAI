@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  web:
+    build: .
+    command: ./scripts/start.sh web
+    restart: always
+    volumes:
+      - ./logs:/app/logs
+      - ./uploads:/app/uploads
+    ports:
+      - "8000:8000"
+    env_file: .env
+    depends_on:
+      - redis
+
+  worker:
+    build: .
+    command: ./scripts/start.sh worker
+    restart: always
+    volumes:
+      - ./logs:/app/logs
+      - ./uploads:/app/uploads
+      - ./migrations:/app/migrations
+    env_file: .env
+    depends_on:
+      - redis
+
+  redis:
+    image: redis:alpine
+    restart: always
+    ports:
+      - "6379:6379"

@@ -1,0 +1,32 @@
+# --- Version Control ---
+.git
+
+# --- Dependencies & Environment ---
+venv/
+env/
+.venv/
+.env
+# (We copy .env manually in docker-compose, don't bake it into the image)
+
+# --- Python Cache ---
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+
+# --- IDE Files ---
+.vscode
+.idea
+
+# --- Testing & Documentation (Optional optimization) ---
+# You generally don't need tests inside the production container
+tests/
+docs/
+README.md
+
+# --- Application Data ---
+# Don't copy local logs/uploads into the image. 
+# We mount these as volumes instead.
+logs/
+uploads/
+postgres_data/

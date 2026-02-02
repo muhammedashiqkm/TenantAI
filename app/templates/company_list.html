@@ -1,0 +1,183 @@
+{% extends "base.html" %} 
+
+{% block title %}Companies - RAG Admin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2>Company Management</h2>
+  <button class="btn btn-success" onclick="openCompanyModal()">
+    <i class="fas fa-plus"></i> Add New Company
+  </button>
+</div>
+
+<div class="card shadow-sm">
+  <div class="card-body">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead class="table-light">
+          <tr>
+            <th>Company Name</th>
+            <th>Company ID</th>
+            <th>Created At</th>
+            <th>Active</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for company in companies_list %}
+          <tr>
+            <td class="fw-bold">{{ company.name }}</td>
+            <td><code>{{ company.company_id }}</code></td>
+            <td>{{ company.created_at.split('T')[0] }}</td>
+            <td>
+              {% if company.is_active %}
+              <span class="badge bg-success">Yes</span>
+              {% else %}
+              <span class="badge bg-danger">No</span>
+              {% endif %}
+            </td>
+            <td>
+                <button
+                    class="btn btn-sm btn-outline-primary me-1"
+                    onclick='openCompanyModal({{ company|tojson|safe }})'
+                >
+                    <i class="fas fa-edit"></i>
+                </button>
+                
+                <button
+                    class="btn btn-sm btn-outline-danger"
+                    onclick="deleteCompany({{ company.id }})"
+                >
+                    <i class="fas fa-trash"></i>
+                </button>
+            </td>
+          </tr>
+          {% endfor %}
+          {% if not companies_list %}
+            <tr>
+                <td colspan="5" class="text-center py-4 text-muted">
+                    No companies found.
+                </td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="companyModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalTitle">Add Company</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="companyForm">
+          <input type="hidden" id="dbId" />
+          <div class="mb-3">
+            <label class="form-label">Company Name</label>
+            <input type="text" id="companyName" class="form-control" required />
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Company ID (Unique String)</label>
+            <input type="text" id="companyUniqueId" class="form-control" required />
+          </div>
+          <div class="mb-3 form-check">
+            <input type="checkbox" class="form-check-input" id="isActive" checked />
+            <label class="form-check-label" for="isActive">Is Active?</label>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">Save Company</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %} 
+
+{% block scripts %}
+<script>
+  const companyModal = new bootstrap.Modal(document.getElementById("companyModal"));
+  
+  function openCompanyModal(data = null) {
+    if (data) {
+      document.getElementById("modalTitle").textContent = "Edit Company";
+      document.getElementById("dbId").value = data.id;
+      document.getElementById("companyName").value = data.name;
+      document.getElementById("companyUniqueId").value = data.company_id;
+      document.getElementById("isActive").checked = (data.is_active === true || data.is_active === "true");
+    } else {
+      document.getElementById("modalTitle").textContent = "Add Company";
+      document.getElementById("dbId").value = "";
+      document.getElementById("companyForm").reset();
+      document.getElementById("isActive").checked = true;
+    }
+    companyModal.show();
+  }
+
+  // Save Logic
+  document.getElementById("companyForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const dbId = document.getElementById("dbId").value;
+      const isEdit = !!dbId;
+
+      const payload = {
+        name: document.getElementById("companyName").value,
+        company_id: document.getElementById("companyUniqueId").value,
+        is_active: document.getElementById("isActive").checked,
+      };
+
+      const token = localStorage.getItem("access_token");
+      const url = isEdit ? `/api/companies/${dbId}` : "/api/companies/";
+      const method = isEdit ? "PUT" : "POST";
+
+      try {
+        const response = await fetch(url, {
+          method: method,
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+
+        if (response.ok) {
+          companyModal.hide();
+          showToast(isEdit ? "Company updated successfully!" : "Company created successfully!", "success");
+          setTimeout(() => location.reload(), 1000); 
+        } else {
+          const err = await response.json();
+          showToast("Error: " + (err.detail || "Operation failed"), "error");
+        }
+      } catch (error) {
+        console.error(error);
+        showToast("Network Error: Could not connect to server.", "error");
+      }
+    });
+
+    
+    function deleteCompany(id) {
+        confirmAction("Are you sure? This will delete the company, ALL its documents, and usage logs.", async () => {
+            const token = localStorage.getItem("access_token");
+            try {
+                const response = await fetch(`/api/companies/${id}`, {
+                    method: "DELETE",
+                    headers: { "Authorization": `Bearer ${token}` }
+                });
+
+                if (response.ok) {
+                    showToast("Company deleted successfully", "success");
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    const err = await response.json();
+                    showToast("Failed to delete company: " + (err.detail || "Unknown error"), "error");
+                }
+            } catch (error) {
+                console.error(error);
+                showToast("Network Error", "error");
+            }
+        });
+    }
+</script>
+{% endblock %}

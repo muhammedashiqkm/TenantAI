@@ -1,0 +1,32 @@
+# --- Python / Virtual Env ---
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.env
+.venv
+
+# --- IDE Settings ---
+.vscode/
+.idea/
+*.swp
+
+# --- Application Data (Do NOT commit these) ---
+# We don't want real user PDFs or logs on GitHub
+uploads/*
+!uploads/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# --- Database ---
+# If you ever mount a local folder for postgres
+postgres_data/
+
+# --- Celery ---
+celerybeat-schedule
+celerybeat.pid
+
+# --- System ---
+.DS_Store
+Thumbs.db

@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>Token Usage & Analytics</h2>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body py-2">
+        <form method="GET" action="/dashboard" class="row g-2 align-items-center">
+            <div class="col-auto">
+                <label class="small fw-bold text-muted">From:</label>
+                <input type="date" id="startDate" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-auto">
+                <label class="small fw-bold text-muted">To:</label>
+                <input type="date" id="endDate" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-auto">
+                <label class="small fw-bold text-muted">Company:</label>
+                <select name="company_filter" class="form-select form-select-sm" style="min-width: 150px;">
+                    {% for company in dropdowns.companies %}
+                    <option value="{{ company.id }}" {% if filters.company_id == company.id %}selected{% endif %}>
+                        {{ company.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <label class="small fw-bold text-muted">Model:</label>
+                <select name="model_filter" class="form-select form-select-sm" style="min-width: 150px;">
+                    <option value="">All Models</option>
+                    {% for model in dropdowns.models %}
+                    <option value="{{ model }}" {% if filters.model_id == model %}selected{% endif %}>
+                        {{ model }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto d-flex align-items-end">
+                <button type="submit" class="btn btn-sm btn-primary mt-4">Apply Filters</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card card-stat bg-primary text-white">
+            <div class="card-body">
+                <h6>Total Documents</h6>
+                <h3>{{ stats.docs }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat bg-success text-white">
+            <div class="card-body">
+                <h6>Total Interactions</h6>
+                <h3>{{ "{:,.0f}".format(stats.total_questions) }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat bg-info text-white">
+            <div class="card-body">
+                <h6>Total Input Tokens</h6>
+                <h3>{{ "{:,.0f}".format(stats.input_tokens) }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat bg-warning text-dark">
+            <div class="card-body">
+                <h6>Total Output Tokens</h6>
+                <h3>{{ "{:,.0f}".format(stats.output_tokens) }}</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">Token Usage Breakdown (Input vs Output)</h5>
+            </div>
+            <div class="card-body" id="chartContainer">
+                <div style="height: 400px;">
+                    <canvas id="tokenChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const ctx = document.getElementById('tokenChart');
+    const labels = {{ chart_data.labels | tojson | safe }};
+    const inputData = {{ chart_data.input | tojson | safe }};
+    const outputData = {{ chart_data.output | tojson | safe }};
+    const totalData = {{ chart_data.total | tojson | safe }};
+
+    if (labels.length === 0) {
+        document.getElementById('chartContainer').innerHTML = "<p class='text-center text-muted py-5'>No data available for the selected filters.</p>";
+    } else {
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Input Tokens',
+                        data: inputData,
+                        backgroundColor: 'rgba(54, 162, 235, 0.7)',
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        borderWidth: 1
+                    },
+                    {
+                        label: 'Output Tokens',
+                        data: outputData,
+                        backgroundColor: 'rgba(255, 206, 86, 0.7)',
+                        borderColor: 'rgba(255, 206, 86, 1)',
+                        borderWidth: 1
+                    },
+                    {
+                        label: 'Total Tokens',
+                        data: totalData,
+                        type: 'line',
+                        borderColor: 'rgba(75, 192, 192, 1)',
+                        borderWidth: 2,
+                        fill: false,
+                        tension: 0.1
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Models' }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        title: { display: true, text: 'Token Count' }
+                    }
+                },
+                plugins: {
+                    tooltip: { mode: 'index', intersect: false }
+                }
+            }
+        });
+    }
+
+    const startDateInput = document.getElementById('startDate');
+    const endDateInput = document.getElementById('endDate');
+
+    function updateDateConstraints() {
+        startDateInput.max = endDateInput.value;
+        endDateInput.min = startDateInput.value;
+    }
+
+    updateDateConstraints();
+    startDateInput.addEventListener('change', updateDateConstraints);
+    endDateInput.addEventListener('change', updateDateConstraints);
+</script>
+{% endblock %}
