@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     Reads from environment variables and .env file.
     """
     
-    PROJECT_NAME: str = "TENANTAI"
+    PROJECT_NAME: str = "TenantAI"
     API_V1_STR: str = "/api"
     ENVIRONMENT: str = "production"
     
